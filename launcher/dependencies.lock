@@ -1,0 +1,4 @@
+capstone|https://files.pythonhosted.org/packages/70/39/2138d890a8e827636b9de9924fbc8527fe83e38b6d26605b30ac55e30ebe/capstone-5.0.7-py3-none-win_amd64.whl|4ab8bcb7da8f221ff45926ca168ca33e76f7237d06fbf3c10780002faa2670e1
+compiler|https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-x86_64.zip|3a8a99a53ba23f48e8f9c41214e3170a97aeb1b0b7d9dd2eb4e2c514669a2797
+pillow|https://files.pythonhosted.org/packages/a6/9b/7a58e61d62be561da3a356fe2384d4059a6345fc130e23ef1c36a5b81d24/pillow-12.3.0-cp313-cp313-win_amd64.whl|1cca606cd25738df4ed873d5ad46bbdb3d83b5cbca291f6b4ff13a4df6b0bbe8
+python|https://www.python.org/ftp/python/3.13.12/python-3.13.12-embed-amd64.zip|76f238f606250c87c6beac75dccd35ee99070a13490555936abb6cb64ecce3d0

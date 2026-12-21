@@ -1,0 +1,5 @@
+# Preserve byte-for-byte build inputs, including the toolchain lock file.
+* -text
+*.md text eol=lf
+.gitignore text eol=lf
+.gitattributes text eol=lf
