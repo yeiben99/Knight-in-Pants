@@ -4,6 +4,75 @@
 #include <algorithm>
 #include "controllers.h"
 
+constexpr int PadLT = 0xc5, PadRT = 0xc6, PadLS = 0xc7, PadRS = 0xc8;
+constexpr int buttons[] = {'Z', 'X', 'C', VK_RETURN, VK_PRIOR, VK_NEXT, ControllerBack, PadLT, PadRT, PadLS, PadRS};
+Bindings bindings;
+int bindRow = 0;
+bool bindPad = false, capturing = false;
+
+bool bindable(int code, bool gamepad) {
+    if (gamepad)
+        return std::find(std::begin(buttons), std::end(buttons), code) != std::end(buttons);
+    return (code >= 'A' && code <= 'Z' && code != 'M') || (code >= '0' && code <= '9') ||
+           (code >= VK_NUMPAD0 && code <= VK_DIVIDE) || (code >= VK_SPACE && code <= VK_DOWN) ||
+           code == VK_SHIFT || code == VK_CONTROL || code == VK_RETURN || code == VK_BACK ||
+           code == VK_INSERT || code == VK_DELETE || (code >= VK_F1 && code <= VK_F10);
+}
+
+bool Bindings::assign(int row, bool gamepad, int code) {
+    if (!bindable(code, gamepad)) return false;
+    auto replace = [&](auto &map) {
+        if (unsigned(row) >= map.size()) return false;
+        auto it = std::find(map.begin(), map.end(), code);
+        if (it != map.end()) *it = map[row];
+        map[row] = code;
+        return true;
+    };
+    return gamepad ? replace(pad) : replace(keyboard);
+}
+
+int Bindings::action(int code, bool gamepad) const {
+    constexpr int actions[] = {'Z', 'X', 'C', VK_RETURN, VK_PRIOR, VK_NEXT, VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN};
+    const auto *map = gamepad ? pad.data() : keyboard.data();
+    for (size_t i = 0; i < (gamepad ? pad.size() : keyboard.size()); ++i)
+        if (code == map[i]) return actions[i];
+    if (code >= VK_LEFT && code <= VK_DOWN) return code;
+    if (!gamepad && code == VK_SPACE && keyboard[0] == 'Z') return 'Z';
+    if (!gamepad && code == 'P' && keyboard[3] == VK_RETURN) return VK_RETURN;
+    return bindable(code, gamepad) ? 0 : code;
+}
+
+std::string bindingName(int code, Controls family) {
+    if (family != Controls::Keyboard) {
+        static const char *names[][11] = {
+            {"A","X","Y","Menu","LB","RB","B","LT","RT","LS","RS"},
+            {"Cross","Square","Triangle","Options","L1","R1","Circle","L2","R2","L3","R3"},
+            {"B","Y","X","+","L","R","A","ZL","ZR","LS","RS"}};
+        for (size_t i = 0; i < std::size(buttons); ++i)
+            if (code == buttons[i]) return names[int(family) - 1][i];
+        return "?";
+    }
+    if ((code >= 'A' && code <= 'Z') || (code >= '0' && code <= '9')) return std::string(1, char(code));
+    if (code >= VK_F1 && code <= VK_F10) return "F" + std::to_string(code - VK_F1 + 1);
+    if (code >= VK_NUMPAD0 && code <= VK_DIVIDE) {
+        static const char *numbers[] = {"0","1","2","3","4","5","6","7","8","9","×","+",",","-",".","/"};
+        return std::string("Num ") + numbers[code - VK_NUMPAD0];
+    }
+    if (code >= VK_SPACE && code <= VK_DOWN) {
+        static const char *nav[] = {"Space","PgUp","PgDn","End","Home","Left","Up","Right","Down"};
+        return nav[code - VK_SPACE];
+    }
+    switch (code) {
+    case VK_SHIFT: return "Shift";
+    case VK_CONTROL: return "Ctrl";
+    case VK_RETURN: return "Enter";
+    case VK_BACK: return "Backspace";
+    case VK_INSERT: return "Ins";
+    case VK_DELETE: return "Del";
+    default: return "?";
+    }
+}
+
 namespace {
 HWND owner{};
 SDL_Gamepad *pad{};
@@ -68,6 +137,10 @@ bool pollController(bool now[256]) {
     now[VK_TAB] = down(SDL_GAMEPAD_BUTTON_BACK);
     now[VK_PRIOR] = down(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
     now[VK_NEXT] = down(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+    now[PadLT] = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > deadZone;
+    now[PadRT] = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > deadZone;
+    now[PadLS] = down(SDL_GAMEPAD_BUTTON_LEFT_STICK);
+    now[PadRS] = down(SDL_GAMEPAD_BUTTON_RIGHT_STICK);
     return true;
 }
 

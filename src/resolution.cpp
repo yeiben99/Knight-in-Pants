@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include "game.h"
 
 int outputW = 0, outputH = 0;
 
@@ -108,6 +109,17 @@ bool beginOutput(int width, int height) {
     return true;
 }
 
+// Destination in OpenGL coordinates, also used to invert the mouse transform.
+OutputRect outputRect(int width, int height) {
+    if (!outputW || !outputH)
+        return {0, 0, width, height};
+    double scale = std::min(double(width) / outputW, double(height) / outputH);
+    if (integerScale && scale >= 1)
+        scale = std::floor(scale);
+    int w = std::lround(outputW * scale), h = std::lround(outputH * scale);
+    return {(width - w) / 2, (height - h) / 2, w, h};
+}
+
 void endOutput() {
     if (!active)
         return;
@@ -116,9 +128,8 @@ void endOutput() {
     GetClientRect(WindowFromDC(wglGetCurrentDC()), &rect);
     api.bind(drawTarget, 0);
     if (rect.right > 0 && rect.bottom > 0) {
-        const double scale = std::min(double(rect.right) / outputW, double(rect.bottom) / outputH);
-        int w = std::lround(outputW * scale), h = std::lround(outputH * scale);
-        int x = (rect.right - w) / 2, y = (rect.bottom - h) / 2;
+        const auto [x, y, w, h] = outputRect(rect.right, rect.bottom);
+        const bool sharp = (w == outputW && h == outputH) || (integerScale && w >= outputW && h >= outputH);
         glPushAttrib(GL_SCISSOR_BIT | GL_COLOR_BUFFER_BIT);
         glDisable(GL_SCISSOR_TEST);
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
@@ -127,7 +138,7 @@ void endOutput() {
             glClear(GL_COLOR_BUFFER_BIT);
         }
         api.blit(0, 0, outputW, outputH, x, y, x + w, y + h, GL_COLOR_BUFFER_BIT,
-                 (w == outputW && h == outputH) ? GL_NEAREST : GL_LINEAR);
+                 sharp ? GL_NEAREST : GL_LINEAR);
         glPopAttrib();
     }
     api.bind(readTarget, 0);

@@ -904,7 +904,7 @@ void menu(Screen page, int stage, int hero, bool silent, Controls controls, floa
     const string dir = firstGame ? "1/" : "";
     const string names[] = {"Español", "English", "Français", "Deutsch", "Italiano"};
     // The launcher, shared game selector and PC settings keep their own language.
-    const bool ja = japaneseGameI() && page != Screen::Title && page != Screen::Settings;
+    const bool ja = japaneseGameI() && page != Screen::Title && page != Screen::Settings && page != Screen::Bindings;
     auto tr = [ja](const char *es, const char *en, const char *fr, const char *de, const char *it,
                    const char *jp) -> string {
         const char *text[] = {es, en, fr, de, it};
@@ -928,6 +928,18 @@ void menu(Screen page, int stage, int hero, bool silent, Controls controls, floa
     const string number = to_string(stage + 1);
     const string on = tr("Sí", "On", "Oui", "Ein", "Sì", "オン"), off = tr("No", "Off", "Non", "Aus", "No", "オフ");
     const Hint play{Button::South, "Enter", start}, goBack{Button::East, "Esc", back};
+    // Keep the clickable area tied to the logical action even for a custom binding.
+    auto actionHint = [&](int row, const Hint &hint, int cy, int cx) {
+        const bool kb = controls == Controls::Keyboard;
+        const int code = kb ? bindings.keyboard[row] : bindings.pad[row];
+        if (code == (kb ? Bindings{}.keyboard[row] : Bindings{}.pad[row])) {
+            hints(controls, {hint}, cy, cx);
+            return;
+        }
+        int width = min(320, (originalAspect ? 518 : 610) - 2 * abs(cx - 320));
+        label(bindingName(code, controls) + "  ·  " + hint.text, cy - 9, 14, white, cx, width);
+        hotspot(cx - width / 2, cy - 14, width, 28, row == 0 ? 'Z' : 'X');
+    };
     const Hint options{Button::Settings, "Tab",
                        tr("Ajustes de PC", "PC settings", "Options PC", "PC-Einstellungen", "Opzioni PC", "PC設定")};
     const string gameLabel = tr("Opciones del juego", "Game options", "Options du jeu", "Spieloptionen", "Opzioni di gioco", "ゲーム設定");
@@ -971,6 +983,7 @@ void menu(Screen page, int stage, int hero, bool silent, Controls controls, floa
     case Screen::End:
     case Screen::GameOptions:
     case Screen::Settings:
+    case Screen::Bindings:
         actionBar();
         break;
     default:
@@ -1388,7 +1401,12 @@ void menu(Screen page, int stage, int hero, bool silent, Controls controls, floa
             for (int i = 0; i < 4; ++i) {
                 int cy = 118 + i * 39;
                 if (i) quad(165, cy - 20, 310, 1, 0x7591b4, 90);
-                hints(controls, {{actions[i].button, actions[i].key, ""}}, cy, 208);
+                if (controls == Controls::Keyboard)
+                    hints(controls, {{actions[i].button, bindingName(bindings.keyboard[i], controls), ""}}, cy, 208);
+                else if (bindings.pad[i] == Bindings{}.pad[i])
+                    hints(controls, {{actions[i].button, "", ""}}, cy, 208);
+                else
+                    label(bindingName(bindings.pad[i], controls), cy - 10, 16, ice, 208, 100);
                 label(actions[i].text, cy - 10, 16, white, 355, 222);
             }
         } else if (firstGame) {
@@ -1486,8 +1504,11 @@ void menu(Screen page, int stage, int hero, bool silent, Controls controls, floa
             region(180, 254, 140, 66, Hit::Continue, 1, VK_RETURN);
             region(320, 254, 140, 66, Hit::Continue, 0, VK_RETURN);
         }
-        if (views.replayButton && !replaying)
-            hints(controls, {{Button::West, "X", save + "  ·  " + replay}}, 332);
+        if (views.replayButton && !replaying) {
+            const Hint saveReplay{Button::West, "X", save + "  ·  " + replay};
+            if (state() == 4) hints(controls, {saveReplay}, 332);
+            else actionHint(1, saveReplay, 332, 320);
+        }
         if (replaying)
             label("▶   " + replay, 12, 13, gold, 455);
         drawFade();
@@ -1495,6 +1516,7 @@ void menu(Screen page, int stage, int hero, bool silent, Controls controls, floa
         const auto title =
             tr("Selección de juego", "Game select", "Choix du jeu", "Spielauswahl", "Scelta del gioco", "ゲーム選択");
         selectionHeading(title, 30);
+        label(portVersion, 11, 13, ice, originalAspect ? 550 : 600, 60);
         for (int i = 0; i < 2; ++i) {
             const bool selected = i == !firstGame;
             const int half = originalAspect ? 120 : 134;
@@ -1623,6 +1645,48 @@ void menu(Screen page, int stage, int hero, bool silent, Controls controls, floa
             hints(controls, {playStage, more, reset, goBack});
         else
             hints(controls, {playStage, more, goBack});
+    } else if (page == Screen::Bindings) {
+        heading(tr("Controles en partida", "In-game controls", "Commandes en jeu", "Steuerung im Spiel", "Comandi di gioco", ""));
+        const string actions[] = {jump, attack, magic, tr("Pausa", "Pause", "Pause", "Pause", "Pausa", ""),
+            tr("Arma anterior (II)", "Previous weapon (II)", "Arme précédente (II)", "Vorige Waffe (II)", "Arma precedente (II)", ""),
+            tr("Arma siguiente (II)", "Next weapon (II)", "Arme suivante (II)", "Nächste Waffe (II)", "Arma successiva (II)", ""),
+            tr("Izquierda", "Left", "Gauche", "Links", "Sinistra", ""),
+            tr("Derecha", "Right", "Droite", "Rechts", "Destra", ""),
+            tr("Arriba", "Up", "Haut", "Oben", "Su", ""),
+            tr("Abajo", "Down", "Bas", "Unten", "Giù", "")};
+        const auto family = controls == Controls::Keyboard ? Controls::Xbox : controls;
+        label(tr("Teclado", "Keyboard", "Clavier", "Tastatur", "Tastiera", ""), 40, 14, ice, 354);
+        label(tr("Mando", "Gamepad", "Manette", "Gamepad", "Controller", ""), 40, 14, ice, 497);
+        for (int i = 0; i < int(bindings.keyboard.size()); ++i) {
+            int y = 62 + i * 21;
+            quad(70, y, 210, 20, 0x040c1b, 215);
+            label(actions[i], y + 1, 14, bindRow == i ? white : secondary, 175, 202);
+            auto cell = [&](bool pad, const string &name) {
+                int x = pad ? 427 : 284;
+                bool selected = bindRow == i && bindPad == pad;
+                choiceRow(x, y, 140, 20, selected);
+                region(x, y, 140, 20, Hit::Binding, i + (pad ? 16 : 0), VK_RETURN);
+                label(selected && capturing ? "..." : name, y + 1, 14, selected ? white : ice, x + 70, 96);
+            };
+            cell(false, bindingName(bindings.keyboard[i], Controls::Keyboard));
+            if (i < int(bindings.pad.size())) cell(true, bindingName(bindings.pad[i], family));
+        }
+        quad(427, 188, 140, 83, 0x040c1b, 215);
+        label("D-pad", 208, 14, secondary, 497);
+        label("+ L Stick", 230, 14, secondary, 497);
+        const int reset = int(bindings.keyboard.size());
+        choiceRow(70, 276, 497, 23, bindRow == reset);
+        region(70, 276, 497, 23, Hit::Binding, reset, VK_RETURN);
+        label(tr("Restaurar controles", "Restore defaults", "Réinitialiser les commandes", "Zurücksetzen", "Ripristina comandi", ""),
+              278, 14, white);
+        if (capturing) {
+            label(bindPad ? tr("Pulsa un botón", "Press a button", "Appuyez sur un bouton", "Taste am Gamepad drücken", "Premi un pulsante", "")
+                          : tr("Pulsa una tecla", "Press a key", "Appuyez sur une touche", "Taste drücken", "Premi un tasto", ""),
+                  308, 15, gold);
+            label(tr("Cancelar", "Cancel", "Annuler", "Abbrechen", "Annulla", "") + "   Esc / Back / Share / -", 332, 13, ice);
+        } else {
+            hints(controls, {{Button::South, "Enter", tr("Asignar", "Assign", "Attribuer", "Belegen", "Assegna", "")}, goBack});
+        }
     } else if (page == Screen::Settings) {
         heading(options.text);
         const string desc[] = {
@@ -1640,8 +1704,11 @@ void menu(Screen page, int stage, int hero, bool silent, Controls controls, floa
                "Mostra comandi touch", "タッチボタン表示"),
             tr("Idioma del juego I", "Game I language", "Langue du jeu I", "Sprache für Teil I",
                "Lingua del gioco I", "第1作の言語"),
-            tr("Banda sonora", "Soundtrack", "Bande-son", "Soundtrack", "Colonna sonora", "サウンドトラック")};
-        const string res[] = {"Auto", "1920 × 1080", "2560 × 1440", "3840 × 2160"};
+            tr("Banda sonora", "Soundtrack", "Bande-son", "Soundtrack", "Colonna sonora", "サウンドトラック"),
+            tr("Reasignar controles", "Remap controls", "Configurer les commandes", "Steuerung anpassen", "Configura comandi", ""),
+            tr("Escalado entero", "Integer scaling", "Échelle entière", "Ganzzahlige Skalierung", "Scala intera", "")};
+        const string native = originalAspect ? tr("Nativa", "Native", "Native", "Nativ", "Nativa", "") + " 480 × 320" : "569 × 320";
+        const string res[] = {integerScale ? "Auto · 320p" : "Auto", "1920 × 1080", "2560 × 1440", "3840 × 2160", native};
         const string fps[] = {"Auto · " + to_string(monitorHz) + " Hz", "60", "120", "144"};
         const char *albums[] = {"ORIGINAL", "REMASTERED", "BIG BAND"};
         const string value[] = {names[language],
@@ -1654,7 +1721,7 @@ void menu(Screen page, int stage, int hero, bool silent, Controls controls, floa
                                 originalAspect ? on : off,
                                 showTouch ? on : off,
                                 japaneseI ? japanese : "Auto",
-                                albums[int(soundtrack())]};
+                                albums[int(soundtrack())], tr("Abrir", "Open", "Ouvrir", "Öffnen", "Apri", ""), integerScale ? on : off};
         const int tab = settingsTab(setting);
         const string tabs[] = {tr("Interfaz", "Interface", "Interface", "Oberfläche", "Interfaccia", "インターフェース"),
                                tr("Pantalla", "Display", "Affichage", "Anzeige", "Schermo", "画面"),
@@ -1676,17 +1743,18 @@ void menu(Screen page, int stage, int hero, bool silent, Controls controls, floa
             int id = settingOrder[i];
             if (!visibleSetting(id)) continue;
             bool focus = id == setting;
-            choiceRow(70, y, 500, 32, focus);
-            region(70, y, 500, 32, Hit::Row, id, VK_RIGHT);
-            region(338, y, 44, 32, Hit::Row, id, VK_LEFT);
+            const int height = tab == 1 ? 28 : 32;
+            choiceRow(70, y, 500, height, focus);
+            region(70, y, 500, height, Hit::Row, id, VK_RIGHT);
+            region(338, y, 44, height, Hit::Row, id, VK_LEFT);
             int width = min(234, textWidth(desc[id], 15));
-            drawTextCentered(desc[id], 102 + width / 2.f, y + 16, 15, focus ? white : secondary, false, width);
-            label(value[id], y + 6, 15, focus ? white : ice, 446, 148);
+            drawTextCentered(desc[id], 102 + width / 2.f, y + height / 2, 15, focus ? white : secondary, false, width);
+            label(value[id], y + height / 2 - 10, 15, focus ? white : ice, 446, 148);
             if (focus) {
                 label("‹", y + 5, 16, white, 360);
                 label("›", y + 5, 16, white, 532);
             }
-            y += 34;
+            y += height + 2;
         }
         hints(controls, {goBack});
     } else if (page == Screen::Story || page == Screen::End) {
@@ -1786,7 +1854,7 @@ void menu(Screen page, int stage, int hero, bool silent, Controls controls, floa
         label(stageText + " " + number + "    ·    " + tr("Vidas", "Lives", "Vies", "Leben", "Vite", "残機") + " " +
                   to_string(lives()),
               barY - 9, 13, white, originalAspect ? 172 : 124, 220);
-        hints(controls, {{Button::South, "Z", resume}}, barY, originalAspect ? 490 : 537);
+        actionHint(0, {Button::South, "Z", resume}, barY, originalAspect ? 490 : 537);
     } else {
         sprite(logo, 320, 8, 102);
         rule(122);

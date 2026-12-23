@@ -51,7 +51,8 @@ enum class Screen {
     GameOptions,
     PadLayout,
     ConfirmRetry,
-    TitleMenu
+    TitleMenu,
+    Bindings
 };
 // Use the same ordered actions for input, layout and direct shortcuts.
 enum class Action { Play, Story, Extras, Options, Settings, Resume, Retry, Help, Upgrades, SaveReplay, Exit };
@@ -64,7 +65,7 @@ ActionList menuActions(Screen screen);
 extern int pauseRow, titleRow;
 // Mouse regions use the menu's 640 x 360 coordinates. The renderer registers
 // only visible actions, including the actual positions of localized captions.
-enum class Hit { Key, Game, Row, Tab, Hero, Stage, Upgrade, Confirm, Continue, Pad, Layout };
+enum class Hit { Key, Game, Row, Tab, Hero, Stage, Upgrade, Confirm, Continue, Pad, Layout, Binding };
 void region(int x, int y, int w, int h, Hit type, int id = 0, int key = 0);
 inline void hotspot(int x, int y, int w, int h, int key) { region(x, y, w, h, Hit::Key, 0, key); }
 inline bool pcOptionsOn(Screen page) {
@@ -121,10 +122,10 @@ Soundtrack soundtrack();
 bool albumInstalled(Soundtrack);
 void setSoundtrack(Soundtrack selected);
 // Stable preference IDs. Only the presentation order is grouped into tabs.
-constexpr int settingOrder[] = {0, 8, 9, 1, 6, 7, 2, 3, 4, 5, 10};
-constexpr int tabStart[] = {0, 3, 9, 11};
+constexpr int settingOrder[] = {0, 8, 9, 11, 1, 6, 7, 12, 2, 3, 4, 5, 10};
+constexpr int tabStart[] = {0, 4, 11, 13};
 inline int settingsTab(int id) {
-    return id == 0 || id == 8 || id == 9 ? 0 : id == 5 || id == 10 ? 2 : 1;
+    return id == 0 || id == 8 || id == 9 || id == 11 ? 0 : id == 5 || id == 10 ? 2 : 1;
 }
 inline bool visibleSetting(int id) { return id != 9 || hasGame(true); }
 extern bool japaneseI;
@@ -135,6 +136,10 @@ extern int language, setting, cadence, monitorHz;
 extern bool vsync, fullscreen, limitedFX, swapSupported;
 extern float scrollText;
 extern int resolution, outputW, outputH;
+constexpr int nativeResolution = 4;
+extern bool integerScale;
+struct OutputRect { int x, y, w, h; };
+OutputRect outputRect(int width, int height);
 bool beginOutput(int width, int height);
 void endOutput();
 void closeOutput();

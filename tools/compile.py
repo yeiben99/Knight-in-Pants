@@ -1,6 +1,7 @@
 """Build the statically translated game using a native MinGW-w64 compiler."""
 
 import os
+import re
 import shutil
 import subprocess as sp
 from concurrent.futures import ThreadPoolExecutor
@@ -20,7 +21,11 @@ out = Path("build")
 games = selected()
 mask = sum(games)
 header = out / "available.h"
-content = f"#pragma once\nconstexpr int builtGames = {mask};\n"
+version = Path("src/version.txt").read_text(encoding="ascii").strip()
+if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+    raise SystemExit("Expected major.minor.patch in src/version.txt")
+content = (f"#pragma once\nconstexpr int builtGames = {mask};\n"
+           f'constexpr char portVersion[] = "v{version}";\n')
 if not header.exists() or header.read_text() != content:
     header.write_text(content)
 sources = [

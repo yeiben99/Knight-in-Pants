@@ -32,7 +32,10 @@ def run(name, *args, patterns=(), cwd=None):
     for pattern in patterns:
         assert re.search(pattern, log), (name, pattern, log[-400:])
     with Image.open(ppm) as frame:
-        assert frame.size == (tuple(args[4:6]) if args[0] == -42 else (960, 540))
+        expected = tuple(args[4:6]) if args[0] == -42 else (960, 540)
+        if args[0] == -60 and args[4] == 4:
+            expected = (1920, 1080)
+        assert frame.size == expected
         if args[0] == -31 or "credits" in name or "card" in name:
             assert frame.getbbox(), name
         frame.save(screens / (name + ".png"))
@@ -54,6 +57,16 @@ assert (
 print("Selector and audio OK", games)
 for game in games:
     prefix = f"gk{game}-"
+    for view in range(5):
+        run(prefix + f"bindings-scale-{view}", -60, 0, 0, game, view, game - 1)
+    with Image.open(screens / (prefix + "bindings-scale-2.png")) as one, Image.open(
+        screens / (prefix + "bindings-scale-4.png")
+    ) as three:
+        expected = Image.new("RGB", three.size)
+        native = one.crop((240, 110, 720, 430))
+        assert native.getbbox()
+        expected.paste(native.resize((1440, 960), Image.Resampling.NEAREST), (240, 60))
+        assert ImageChops.difference(expected, three).getbbox() is None
     for hero in [0, 1]:
         run(
             prefix + f"intro-{hero}",
@@ -374,9 +387,17 @@ for game in games:
             assert 20000 < count < im.width * im.height * .8, (name, count)
             assert all(abs(a - b) <= 1 for a, b in zip(color, expected)), (name, color)
     if game == 1:
-        with Image.open(screens / "gk1-intro-touch-0-0.png") as im:
-            count, color = max(im.getcolors(im.width * im.height))
-            assert count > 20000 and all(abs(a - b) <= 1 for a, b in zip(color, (11, 7, 28))), color
+        for hero, sky in enumerate(((11, 7, 28), (3, 3, 7))):
+            name = f"gk1-intro-native-{hero}"
+            run(name, -30, 0, hero, game, 0, 120, 0, 0, 1, 0, 1, 0, 4, 1)
+            with Image.open(screens / (name + ".png")) as native, Image.open(
+                screens / f"gk1-intro-touch-{hero}-0.png"
+            ) as wide:
+                # Exclude only the black bars around the centered 480 x 320 image.
+                assert native.getbbox() == (240, 110, 720, 430)
+                for scene in (native.crop(native.getbbox()), wide):
+                    count, color = max(scene.getcolors(scene.width * scene.height))
+                    assert count > 20000 and all(abs(a - b) <= 1 for a, b in zip(color, sky)), (name, color)
 print(checked - before_background, "background tests passed")
 
 before_gameplay = checked

@@ -125,6 +125,7 @@ struct Billboard {
     Point center;
     float width, height;
     bool matched = false;
+    U span = 1;
 };
 bool isBillboard(const Vertex *v) {
     auto same = [](const Vertex &a, const Vertex &b) {
@@ -373,6 +374,28 @@ void captureDraw(Command &cmd) {
     }
 }
 
+// A row of glyphs moves as a single unit. At six pixels of scroll two
+// adjacent 12px zeros are equally close to the same previous zero. Matching
+// them separately can swap them and collapse the score between ticks.
+void groupRows(std::vector<Billboard> &sprites) {
+    for (size_t i = 0; i < sprites.size(); i += sprites[i].span) {
+        auto &head = sprites[i];
+        if (head.perspective || head.width < 1 || head.height < 1) continue;
+        float step = 0;
+        while (i + head.span < sprites.size()) {
+            const auto &next = sprites[i + head.span];
+            if (next.perspective || next.texture != head.texture ||
+                std::abs(next.width - head.width) > .01f || std::abs(next.height - head.height) > .01f ||
+                std::abs(next.center.y - head.center.y) > .01f)
+                break;
+            float dx = next.center.x - head.center.x;
+            if (head.span == 1) step = std::copysign(head.width, dx);
+            if (std::abs(dx - step * head.span) > .01f) break;
+            ++head.span;
+        }
+    }
+}
+
 void linkBillboards() {
     struct Pair {
         float cost;
@@ -382,13 +405,18 @@ void linkBillboards() {
     candidates.clear();
     for (auto &old : previous.sprites)
         old.matched = false;
-    for (U i = 0; i < current.sprites.size(); ++i) {
+    for (U i = 0; i < current.sprites.size(); i += current.sprites[i].span) {
         auto &cur = current.sprites[i];
         const Vertex *v = current.vertices.data() + cur.index;
-        for (U j = 0; j < previous.sprites.size(); ++j) {
+        for (U j = 0; j < previous.sprites.size(); j += previous.sprites[j].span) {
             const auto &old = previous.sprites[j];
-            if (old.texture != cur.texture || old.perspective != cur.perspective)
+            if (old.texture != cur.texture || old.perspective != cur.perspective || old.span != cur.span)
                 continue;
+            if (cur.span > 1) {
+                float step = current.sprites[i + 1].center.x - cur.center.x;
+                float prior = previous.sprites[j + 1].center.x - old.center.x;
+                if (std::abs(step - prior) > .01f) continue;
+            }
             const Vertex *p = previous.vertices.data() + old.index;
             // Keep the same tile dimensions and orientation. For example, the
             // map cursor can walk to the next cell, but cannot become a map tile.
@@ -416,8 +444,12 @@ void linkBillboards() {
         if (cur.matched || old.matched)
             continue;
         cur.matched = old.matched = true;
-        for (U j = 0; j < 6; ++j)
-            from[cur.index + j] = previous.vertices[old.index + j].p;
+        for (U k = 0; k < cur.span; ++k) {
+            const U dst = current.sprites[pair.now + k].index;
+            const U src = previous.sprites[pair.old + k].index;
+            for (U j = 0; j < 6; ++j)
+                from[dst + j] = previous.vertices[src + j].p;
+        }
     }
 }
 
@@ -629,13 +661,17 @@ void beginFrame() {
     // clears to black (0x59e3e..0x59e52), then draws the scenery over it.
     if (firstGame) {
         const U canvas = M(game + 0x14);
+        // Lancelot's opening (scene 7) stores RGB as byte values (6, 6, 13)
+        // in float slots. Normalize before GL clamps the entire sky to white.
+        const float intensity = play && rawStage() == 7 ? .5f / 255.f : .5f;
         for (int i = 0; i < 3; ++i)
-            current.clear[i] = .5f * asFloat(M(canvas + 0x38 + 4 * i));
+            current.clear[i] = intensity * asFloat(M(canvas + 0x38 + 4 * i));
     }
     recording = true;
 }
 void endFrame() {
     recording = false;
+    groupRows(current.sprites);
     linkGeometry();
 }
 void presentFrame(float alpha) {

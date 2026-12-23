@@ -24,7 +24,7 @@ tools/ipas.py tools/inspect_first108.py tools/inspect_game.py tools/translate.py
 tools/assets.py tools/compile.py tools/ost.py tools/campaign.py tools/package.py
 src/app.rc src/audio.cpp src/controllers.cpp src/controllers.h src/core.h
 src/engine.cpp src/first.cpp src/font.cpp src/font.h src/ja_glyphs.h src/game.h src/gl.cpp
-src/main.cpp src/menu.cpp src/progress.cpp src/resolution.cpp
+src/main.cpp src/menu.cpp src/progress.cpp src/resolution.cpp src/version.txt
 tools/ja_font.py tools/japanese.py tools/ja_text.py vendor/BIZUDGothic/OFL.txt vendor/BIZUDGothic/KnightJP.ttf
 vendor/minimp3/minimp3.h vendor/minimp3/minimp3_ex.h vendor/minimp3/LICENSE
 vendor/SDL3/LICENSE.txt vendor/SDL3/libusb-LICENSE.txt vendor/SDL3/libusb-1.0.30.tar.bz2

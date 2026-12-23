@@ -14,7 +14,7 @@
 #include <vector>
 
 bool fullscreen = false, limitedFX = true, vsync = true, swapSupported = false;
-bool originalAspect = false, showTouch = false;
+bool originalAspect = false, showTouch = false, integerScale = false;
 int language = 1, setting = 0, cadence = 0, monitorHz = 60, resolution = 0;
 int optionRow = 0, padIndex = 0;
 int pauseRow = 0, titleRow = 0;
@@ -45,9 +45,12 @@ constexpr int widths[] = {0, 1920, 2560, 3840};
 bool japaneseI = false;
 float scrollText = 0;
 void output() {
-    const int w = widths[resolution];
-    if (!beginOutput(w, w * 9 / 16))
+    const bool native = resolution == nativeResolution || (integerScale && !resolution);
+    const int w = native ? (originalAspect ? 480 : 569) : widths[resolution];
+    if (!beginOutput(w, native ? 320 : w * 9 / 16)) {
         resolution = 0;
+        integerScale = false;
+    }
 }
 Screen returnPage = Screen::Title;
 bool confirmYes = false, resetFailed = false;
@@ -69,16 +72,37 @@ PadPosition beforeMove{};
 bool extendShot = false;
 bool held[256], pressed[256], lastPad[256], mouseHeld[256]{};
 bool padState[256]{};
+int pendingBind = 0;
+int inputCode(int code, bool pad) {
+    // Menus, playback and continue prompts always retain their original navigation.
+    return page == Screen::Game && !replaying && state() != 4 ? bindings.action(code, pad) : code;
+}
+void pressInput(int code, bool pad) {
+    if (capturing) {
+        if ((!pad && code == VK_ESCAPE) || (pad && code == VK_TAB))
+            pendingBind = -1;
+        else if (!pendingBind && pad == bindPad && bindable(code, pad))
+            pendingBind = code;
+        return;
+    }
+    if (int logical = inputCode(code, pad))
+        pressed[logical] = true;
+}
 void samplePad() {
     controls = !test && pollController(padState) ? controllerFamily() : Controls::Keyboard;
     for (int i = 0; i < 256; i++) {
-        pressed[i] |= padState[i] && !lastPad[i];
+        if (padState[i] && !lastPad[i]) pressInput(i, true);
         lastPad[i] = padState[i];
     }
 }
 void poll() {
     for (int i = 0; i < 256; i++)
-        keys[i] = held[i] || mouseHeld[i] || padState[i] || pressed[i];
+        keys[i] = mouseHeld[i] || pressed[i];
+    for (int i = 0; i < 256; ++i) {
+        if (held[i]) keys[inputCode(i, false)] = true;
+        if (padState[i]) keys[inputCode(i, true)] = true;
+    }
+    keys[0] = false;
     // The original checks the held flag on the tick after the first press.
     bool tapped = pressed['X'];
     keys['X'] |= extendShot;
@@ -120,6 +144,11 @@ void writeSettings(FILE *f) {
     fprintf(f, "gk1Pad\n");
     writePad(touchPadI);
     fprintf(f, "gk1Japanese %d\n", japaneseI);
+    fprintf(f, "integerScale %d\nkeys", integerScale);
+    for (int code : bindings.keyboard) fprintf(f, " %d", code);
+    fprintf(f, "\npad");
+    for (int code : bindings.pad) fprintf(f, " %d", code);
+    fprintf(f, "\n");
 }
 void savePrefs() {
     if (test)
@@ -159,7 +188,7 @@ bool readSettings(FILE *f) {
     int version, l, c, v, m, e, g, w, res, ost = 0, bars = 0, touch = 0;
     int n = fscanf(f, "v%d %d %d %d %d %d %d %d %d %d %d %d", &version, &l, &c, &v, &m, &e, &g, &w, &res,
                    &ost, &bars, &touch);
-    if (n < 9 || version < 2 || version > 4 || res < 0 || res > 3 || l < 0 || l >= 5 || c < 0 || c > 3)
+    if (n < 9 || version < 2 || version > 4 || res < 0 || res > nativeResolution || l < 0 || l >= 5 || c < 0 || c > 3)
         return false;
     language = l;
     cadence = c;
@@ -195,7 +224,23 @@ bool readSettings(FILE *f) {
     if (version == 4 && fscanf(f, " %15s", tag) == 1 && strcmp(tag, "gk1Pad") == 0)
         readPad(touchPadI);
     int japanese = 0;
-    japaneseI = hasGame(true) && fscanf(f, " gk1Japanese %d", &japanese) == 1 && japanese == 1;
+    japaneseI = fscanf(f, " gk1Japanese %d", &japanese) == 1 && japanese == 1 && hasGame(true);
+    int scale = 0;
+    integerScale = fscanf(f, " integerScale %d", &scale) == 1 && scale == 1;
+    bindings = {};
+    auto readMap = [&](const char *name, auto &map, bool pad) {
+        if (fscanf(f, " %15s", tag) != 1 || strcmp(tag, name)) return;
+        auto candidate = map;
+        bool seen[256]{}, valid = true;
+        for (int &code : candidate) {
+            if (fscanf(f, "%d", &code) != 1) return;
+            if (!bindable(code, pad) || seen[code]) valid = false;
+            else seen[code] = true;
+        }
+        if (valid) map = candidate;
+    };
+    readMap("keys", bindings.keyboard, false);
+    readMap("pad", bindings.pad, true);
     mode = firstGame ? 0 : preferredModeII;
     setGameVolume(activeOptions().music, activeOptions().effects);
     setSoundtrack(ost >= 0 && ost < int(Soundtrack::Count) ? Soundtrack(ost) : Soundtrack::Original);
@@ -242,7 +287,7 @@ void volume() {
     mute(test || muted || !focused || page == Screen::Paused || page == Screen::ConfirmExit || page == Screen::ConfirmRetry ||
          (page == Screen::Help && returnPage == Screen::Paused) ||
          page == Screen::ConfirmDelete || (page == Screen::Custom && extrasParent == Screen::Paused) ||
-         ((page == Screen::Settings || page == Screen::Replays || page == Screen::GameOptions ||
+         ((page == Screen::Settings || page == Screen::Bindings || page == Screen::Replays || page == Screen::GameOptions ||
            page == Screen::PadLayout) &&
           returnPage == Screen::Paused) ||
          (page == Screen::Replays && returnPage == Screen::Game));
@@ -262,12 +307,15 @@ struct CursorPos { float x, y; };
 CursorPos canvasPoint(HWND hwnd, LPARAM l) {
     RECT area{};
     GetClientRect(hwnd, &area);
-    // An internal framebuffer is always 16:9, even on a 4:3 desktop.
-    float height = float(area.bottom);
-    if (outputW) height = min(height, area.right * 9.f / 16);
-    const float scale = max(.001f, min(area.right / (originalAspect ? 540.f : 640.f), height / 360.f));
-    return {320 + (short(LOWORD(l)) + .5f - area.right * .5f) / scale,
-            180 + (short(HIWORD(l)) + .5f - area.bottom * .5f) / scale};
+    const auto dst = outputRect(area.right, area.bottom);
+    if (!dst.w || !dst.h) return {-1, -1};
+    const int iw = outputW ? outputW : dst.w, ih = outputH ? outputH : dst.h;
+    const int canvas = originalAspect ? 540 : 640;
+    double scale = min(double(iw) / canvas, ih / 360.);
+    int w = max(1, int(canvas * scale + .5)), h = max(1, int(360 * scale + .5));
+    float x = (short(LOWORD(l)) + .5f - dst.x) * iw / dst.w;
+    float y = (area.bottom - short(HIWORD(l)) - .5f - dst.y) * ih / dst.h;
+    return {320 - canvas / 2 + (x - (iw - w) / 2) * canvas / w, 360 - (y - (ih - h) / 2) * 360 / h};
 }
 const Region *hitTest(CursorPos pt) {
     const int margin = originalAspect ? 50 : 0;
@@ -328,6 +376,7 @@ void mousePress(CursorPos pt) {
         if (firstGame != (id == 0)) pressed[VK_RIGHT] = true;
         break;
     case Hit::Row: focusRow(id); break;
+    case Hit::Binding: bindRow = id % 16; bindPad = id >= 16; break;
     case Hit::Tab: setting = settingOrder[tabStart[id]]; break;
     case Hit::Hero:
         if (hero != id && !skeletonMode()) pressed[VK_RIGHT] = true;
@@ -381,7 +430,7 @@ void mouseWheel(int delta) {
     case Screen::Title: case Screen::Help: case Screen::Custom:
         pressed[up ? VK_LEFT : VK_RIGHT] = true;
         break;
-    case Screen::Select: case Screen::Paused: case Screen::Settings: case Screen::GameOptions:
+    case Screen::Select: case Screen::Paused: case Screen::Settings: case Screen::Bindings: case Screen::GameOptions:
     case Screen::TitleMenu: case Screen::Extras: case Screen::Replays:
         pressed[up ? VK_UP : VK_DOWN] = true;
         break;
@@ -426,6 +475,11 @@ LRESULT CALLBACK events(HWND hwnd, UINT m, WPARAM k, LPARAM l) {
         }
         break;
     case WM_SYSKEYDOWN:
+        if (k == VK_F10 && !(l & (1u << 29))) {
+            if (!(l & (1u << 30))) pressInput(VK_F10, false);
+            held[VK_F10] = true;
+            return 0;
+        }
         if (k == VK_RETURN && (l & (1u << 29))) {
             if (!(l & (1u << 30))) pressed[VK_F11] = true;
             return 0;
@@ -435,6 +489,10 @@ LRESULT CALLBACK events(HWND hwnd, UINT m, WPARAM k, LPARAM l) {
         if (k == VK_RETURN) return 0;
         break;
     case WM_SYSKEYUP:
+        if (k == VK_F10) {
+            held[VK_F10] = false;
+            return 0;
+        }
         if (k == VK_RETURN) {
             held[VK_RETURN] = false;
             return 0;
@@ -460,7 +518,7 @@ LRESULT CALLBACK events(HWND hwnd, UINT m, WPARAM k, LPARAM l) {
         }
         break;
     case WM_LBUTTONDOWN:
-        if (focused || test) mousePress(canvasPoint(hwnd, l));
+        if (!capturing && (focused || test)) mousePress(canvasPoint(hwnd, l));
         return 0;
     case WM_LBUTTONUP:
         if (layoutDrag >= 0) {
@@ -477,9 +535,10 @@ LRESULT CALLBACK events(HWND hwnd, UINT m, WPARAM k, LPARAM l) {
         releasePointer();
         break;
     case WM_MOUSEWHEEL:
-        mouseWheel(GET_WHEEL_DELTA_WPARAM(k));
+        if (!capturing) mouseWheel(GET_WHEEL_DELTA_WPARAM(k));
         return 0;
     case WM_RBUTTONDOWN:
+        if (capturing) { pendingBind = -1; return 0; }
         if (layoutDrag >= 0) releasePointer();
         else if (!mousePending && page != Screen::Title && (page != Screen::Game || replaying)) {
             pressed[VK_ESCAPE] = true;
@@ -497,6 +556,8 @@ LRESULT CALLBACK events(HWND hwnd, UINT m, WPARAM k, LPARAM l) {
     case WM_ERASEBKGND:
         return 1;
     case WM_KILLFOCUS:
+        capturing = false;
+        pendingBind = 0;
         focused = false;
         releasePointer();
         mousePending = false;
@@ -516,7 +577,7 @@ LRESULT CALLBACK events(HWND hwnd, UINT m, WPARAM k, LPARAM l) {
     case WM_KEYDOWN:
         if (k < 256) {
             if (!(l & (1u << 30)))
-                pressed[k] = true;
+                pressInput(int(k), false);
             held[k] = true;
         }
         return 0;
@@ -590,6 +651,15 @@ static void resumeGameMenuMusic(bool selecting) {
 
 void step() {
     mousePending = false;
+    if (capturing) {
+        if (pendingBind) {
+            if (pendingBind > 0 && bindings.assign(bindRow, bindPad, pendingBind)) savePrefs();
+            pendingBind = 0;
+            capturing = false;
+        }
+        memset(pressed, 0, sizeof pressed);
+        return;
+    }
     if (heldControl >= 0 && (page != Screen::Game || !showTouch || state() != 2 || replaying))
         releasePointer();
     poll();
@@ -748,6 +818,34 @@ void step() {
         savePrefs();
         break;
     }
+    case Screen::Bindings: {
+        const int reset = int(bindings.keyboard.size());
+        if (back || pressed[VK_TAB]) {
+            page = Screen::Settings;
+            break;
+        }
+        if (up != down) {
+            do {
+                bindRow = (bindRow + (up ? reset : 1)) % (reset + 1);
+            } while (bindPad && bindRow >= int(bindings.pad.size()) && bindRow != reset);
+            cue();
+        }
+        if (left != right && bindRow < int(bindings.pad.size())) {
+            bindPad = !bindPad;
+            cue();
+        }
+        if (ok) {
+            if (bindRow == reset) {
+                bindings = {};
+                savePrefs();
+            } else {
+                capturing = true;
+                pendingBind = 0;
+            }
+            cue(true);
+        }
+        break;
+    }
     case Screen::Settings: {
         const bool prevTab = pressed['Q'] || pressed[VK_PRIOR];
         const bool nextTab = pressed['E'] || pressed[VK_NEXT];
@@ -803,7 +901,8 @@ void step() {
                 muted = !muted;
                 break;
             case 6:
-                resolution = (resolution + dir + 4) % 4;
+                resolution = (resolution + dir + 5) % 5;
+                if (resolution == nativeResolution) originalAspect = true;
                 break;
             case 7:
                 originalAspect = !originalAspect;
@@ -813,6 +912,14 @@ void step() {
                 break;
             case 9:
                 japaneseI = !japaneseI;
+                break;
+            case 11:
+                page = Screen::Bindings;
+                bindRow = 0;
+                bindPad = controls != Controls::Keyboard;
+                break;
+            case 12:
+                integerScale = !integerScale;
                 break;
             case 10: {
                 constexpr int albums = int(Soundtrack::Count);
@@ -1247,6 +1354,121 @@ int check(int argc, char **argv) {
     hero = argc > 4 ? atoi(argv[4]) : 0;
     if (stage < 0 || stage > 5 || hero < 0 || hero > 1)
         return 2;
+    if (count == -61 && argc >= 8) {
+        // Stage 1, Arthur. Collect the 200-point treasure while scrolling.
+        mode = firstGame ? 2 : 0;
+        upgrades = 11;
+        const int jump = firstGame ? 380 : 310;
+        const int pickup = firstGame ? 405 : 314;
+        const int elapsed = clamp(atoi(argv[6]), 0, 25);
+        start(0, 0);
+        U prior = 0;
+        for (int i = 0; i <= pickup + elapsed; ++i) {
+            keys[VK_RIGHT] = i > 40;
+            keys['X'] = i >= 50 && i % 4 != 0;
+            keys['Z'] = i == jump || i == jump + 7;
+            if (i == pickup) prior = scoreNow();
+            if (tick() != 3 || (i == pickup && scoreNow() != prior + 200)) return 118;
+        }
+        resolution = argc > 8 ? clamp(atoi(argv[8]), 0, nativeResolution) : 0;
+        originalAspect = resolution == nativeResolution;
+        integerScale = argc > 9 && atoi(argv[9]);
+        const int width = argc > 10 ? clamp(atoi(argv[10]), 640, 3840) : 960;
+        SetWindowPos(window, nullptr, 0, 0, width, width * 9 / 16, SWP_NOZORDER);
+        output();
+        presentFrame(clamp(atoi(argv[7]), 0, 1000) / 1000.f);
+        endOutput();
+        capture();
+        return glGetError() != 0;
+    }
+    if (count == -60) {
+        const int view = argc > 6 ? atoi(argv[6]) : 0;
+        language = argc > 7 ? clamp(atoi(argv[7]), 0, 4) : 1;
+        auto press = [](int code, bool pad = false) { pressInput(code, pad); step(); };
+        press(VK_TAB);
+        press(VK_DOWN);
+        if (hasGame(true)) press(VK_DOWN);
+        press(VK_DOWN);
+        press(VK_RETURN);
+        if (page != Screen::Bindings || bindRow || bindPad) return 101;
+        press(VK_RETURN);
+        press('M');
+        if (!capturing) return 102;
+        press('X');
+        if (capturing || bindings.keyboard[0] != 'X' || bindings.keyboard[1] != 'Z') return 103;
+        press(VK_RIGHT);
+        press('Z', true);
+        drawPage(1);
+        press(ControllerBack, true);
+        if (bindings.pad[0] != ControllerBack || capturing) return 104;
+        press(VK_RETURN);
+        press(VK_TAB, true);
+        if (capturing || page != Screen::Bindings) return 105;
+        if (!view) {
+            drawPage(1);
+            capture();
+            press(VK_UP);
+            press(VK_RETURN);
+            return bindings.keyboard == Bindings{}.keyboard && bindings.pad == Bindings{}.pad ? 0 : 106;
+        }
+        press(ControllerBack, true);
+        press('E');
+        press(VK_DOWN);
+        press(VK_LEFT);
+        press(VK_DOWN);
+        press(VK_DOWN);
+        press(VK_RIGHT);
+        if (!integerScale || resolution != nativeResolution || !originalAspect) return 107;
+        FILE *prefs = tmpfile();
+        if (!prefs) return 108;
+        writeSettings(prefs);
+        rewind(prefs);
+        bindings = {};
+        integerScale = false;
+        resolution = 0;
+        readSettings(prefs);
+        fclose(prefs);
+        if (!integerScale || resolution != nativeResolution || bindings.keyboard[0] != 'X' ||
+            bindings.pad[0] != ControllerBack) return 109;
+        output();
+        auto dst = outputRect(1920, 1080);
+        if (outputW != 480 || outputH != 320 || dst.w != 1440 || dst.h != 960 || dst.x != 240 || dst.y != 60)
+            return 110;
+        auto small = outputRect(360, 200);
+        if (small.w != 300 || small.h != 200) return 111;
+        drawPage(1);
+        endOutput();
+        if (hitTest(canvasPoint(window, MAKELPARAM(210, 286)))) return 112;
+        auto hit = hitTest(canvasPoint(window, MAKELPARAM(480, 286)));
+        if (!hit || hit->type != Hit::Row || hit->id != 12) return 113;
+        if (view == 1) {
+            capture();
+            return 0;
+        }
+        press(VK_ESCAPE);
+        start(stage, hero);
+        page = Screen::Game;
+        for (int i = 0; i < 50; ++i) step();
+        held['X'] = true;
+        press('X');
+        if (!keys['Z'] || keys['X']) return 114;
+        held['X'] = false;
+        padState[ControllerBack] = true;
+        press(ControllerBack, true);
+        if (!keys['Z'] || page != Screen::Game) return 115;
+        padState[ControllerBack] = false;
+        press(VK_ESCAPE);
+        if (page != Screen::Paused) return 116;
+        press(VK_ESCAPE);
+        if (view == 3) originalAspect = false;
+        if (view == 4)
+            SetWindowPos(window, nullptr, 0, 0, 1920, 1080, SWP_NOZORDER);
+        output();
+        drawPage(1);
+        endOutput();
+        capture();
+        return glGetError() || outputW != (originalAspect ? 480 : 569) ? 117 : 0;
+    }
     if (count == -48 && !firstGame) {
         ReplayInfo meta{};
         const int slot = replaySlots - 1;
@@ -2464,7 +2686,14 @@ int check(int argc, char **argv) {
             if (page != Screen::Game || state() != 5)
                 return 115;
         }
+        if (argc > 14) {
+            resolution = clamp(atoi(argv[14]), 0, nativeResolution);
+            integerScale = argc > 15 && atoi(argv[15]);
+            output();
+            if (resolution != atoi(argv[14])) return 116;
+        }
         drawPage(1);
+        endOutput();
         capture();
         return glGetError() != 0;
     }

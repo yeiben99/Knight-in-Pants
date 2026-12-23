@@ -34,6 +34,9 @@ try {
     }
 } finally { $writer.Dispose() }
 $output = Join-Path $PWD 'build\KnightInPants.exe'
-& $compiler /nologo /win32icon:build\launcher.ico /target:winexe /platform:x64 /optimize+ /codepage:65001 /out:$output /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /resource:launcher\dependencies.lock,dependencies.lock /resource:launcher\compiler.files,compiler.files /resource:launcher\compiler.ranges,compiler.ranges launcher\Crest.cs launcher\Cover.cs launcher\Tools.cs launcher\Builder.cs launcher\Japan.cs launcher\Launcher.cs launcher\Theme.cs
+$version = (Get-Content -LiteralPath 'src\version.txt' -Raw).Trim()
+if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Expected major.minor.patch in src/version.txt' }
+'[assembly: System.Reflection.AssemblyVersion("{0}.0")]' -f $version | Set-Content -LiteralPath 'build\Version.cs' -Encoding ASCII
+& $compiler /nologo /win32icon:build\launcher.ico /target:winexe /platform:x64 /optimize+ /codepage:65001 /out:$output /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /resource:launcher\dependencies.lock,dependencies.lock /resource:launcher\compiler.files,compiler.files /resource:launcher\compiler.ranges,compiler.ranges build\Version.cs launcher\Crest.cs launcher\Cover.cs launcher\Tools.cs launcher\Builder.cs launcher\Japan.cs launcher\Launcher.cs launcher\Theme.cs
 if ($LASTEXITCODE) {throw 'Failed to build launcher'}
 if (!$Preview) { Copy-Item -LiteralPath $output -Destination .\KnightInPants.exe -Force -ErrorAction Stop }

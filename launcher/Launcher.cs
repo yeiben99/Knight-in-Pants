@@ -12,7 +12,6 @@ using System.Drawing.Drawing2D;
 [assembly: System.Reflection.AssemblyTitle("Knight in Pants")]
 [assembly: System.Reflection.AssemblyCompany("yeiben99")]
 [assembly: System.Reflection.AssemblyDescription("Knight in Pants launcher by yeiben99")]
-[assembly: System.Reflection.AssemblyVersion("0.1.0.0")]
 sealed partial class Launcher : Form {
     int installedMask=Builder.Installed();
     string[] previous=Builder.PreviousInputs();

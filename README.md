@@ -23,6 +23,10 @@ Knight in Pants is an unofficial native recompilation of Capcom’s two iOS game
 
 A single matching US IPA is enough. An unavailable game appears greyed out. With only Gold Knights I installed, the selector plays music from that game. The launcher checks the executable and assets, so a different build with the same version number may be rejected. Your IPA files stay on your computer.
 
+### Updating from v0.1.0
+
+Open the updated launcher and select **Build and play** to rebuild your installed games. If you moved an IPA, select it again. Keep the existing installation folder. Your saves, replays and PC settings carry over.
+
 ## Soundtracks
 
 The Windows release includes both fan arrangements. Press **Tab** from a menu, then open **Audio → Soundtrack**. The setting applies to both games.
@@ -51,7 +55,9 @@ Press **Enter**, **Z**, **Space** or the bottom face button to skip the animated
 | Jump | Z | A |
 | Attack | X | X |
 | Magic | C | Y |
-| Pause or resume | Enter | Menu |
+| Pause | Enter, P or Esc | Menu |
+| Resume | Esc or select Resume | Menu or select Resume |
+| Cycle weapons (II, when unlocked) | Page Up / Page Down | LB / RB |
 | Change mode on character select | Q / E | LB / RB |
 
 On PlayStation use **L1/R1** and on Nintendo use **L/R** to change mode. Select a character with left/right and an unlocked stage with up/down.
@@ -64,6 +70,18 @@ Skeleton requires Arthur. The pause menu includes **Controls and help**. Use lef
 ## PC settings
 
 Press **Tab** or click **PC** in the top-left corner of supported menus. You can select widescreen or original framing, change the frame rate and toggle VSync. **Alt+Enter** or **F11** toggles fullscreen. Drag a window edge to resize in 16:9.
+
+### Custom controls
+
+Open **Interface → Remap controls**. Choose an action and the keyboard or gamepad column. Press Enter or the bottom face button, then press the new key or button. You can also click a cell. Assigning an occupied input swaps the two actions. Press Esc or the controller's View, Share or − button to cancel. **Restore defaults** resets both columns.
+
+Both games share the bindings. The D-pad and left stick always move your character. Menu controls, Esc, Tab, M and F11 stay fixed. Gamepad labels follow the connected controller and use Xbox names when disconnected.
+
+### Native resolution and integer scaling
+
+Under **Display → 3D resolution**, choose **Native 480 × 320** for the original iOS framing. Turn **Black bars (3:2)** off for widescreen at 569 × 320.
+
+**Integer scaling** enlarges the image in whole steps with sharp pixels and centers it. At 1920 × 1080, the original 480 × 320 frame becomes 1440 × 960 at 3×. With **Auto**, integer scaling uses a 320-line source. Fixed HD and 4K modes use their selected resolution. If the source is larger than the window, the image shrinks to fit. Leave integer scaling off for smooth resizing.
 
 Use the mouse to choose menu items, characters and stages. With touch controls visible, click the buttons or drag the D-pad. **Smaller bursts** reduces the size of selected visual effects without changing attacks.
 
