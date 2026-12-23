@@ -4,6 +4,12 @@
 
 Knight in Pants is an unofficial native recompilation of Capcom’s two iOS games. The launcher builds each game on your PC from a US IPA you provide. You can install either game first and add the other later.
 
+<p align="center">
+  <a href="https://quiverlauncher.com/apps/ghosts-n-goblins-gold-knights-knight-in-pants">
+    <img src="https://quiverlauncher.com/badges/available-on-quiver.png" alt="Available on Quiver Launcher" height="56" />
+  </a>
+</p>
+
 ## Getting started
 
 1. Download **KnightInPants-Windows-x64.zip** from the repository’s **Releases** page. Extract the entire archive. Keep the `music` and `source` folders next to `KnightInPants.exe`.
